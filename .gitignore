@@ -54,3 +54,5 @@ out/
 # OS metadata
 .DS_Store
 Thumbs.db
+
+solutions/lab_05/data

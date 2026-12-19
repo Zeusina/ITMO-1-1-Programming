@@ -5,9 +5,12 @@ from datetime import date
 from .exceptions import DuplicateLabError, DuplicateStudentError, NotAllowedError
 from .models import Course, Lab, SortBy, Student, SubmissionStatus
 from .services import ReportService
+from .snapshots import Snapshot
+from .storage import save_course
 
 
 def main(course: Course, report_service: ReportService):
+    snapshot = Snapshot()
     while True:
         inp = input("course-tracker> ")
         try:
@@ -19,6 +22,9 @@ def main(course: Course, report_service: ReportService):
             case ["help"]:
                 print("""Команды:
   help - показать справку
+  save - сохранить данные
+  snapshot create - создать снимок в памяти
+  snapshot restore - восстановить снимок
   exit - завершить работу
 
 Студенты:
@@ -56,6 +62,22 @@ def main(course: Course, report_service: ReportService):
             case ["q"] | ["quit"] | ["exit"]:
                 print("exit")
                 return 0
+            case ["save"]:
+                try:
+                    save_course(course, "data/course.json")
+                    print("Данные сохранены")
+                except OSError as e:
+                    print(f"Не удалось сохранить данные: {e}")
+            case ["snapshot", "create"]:
+                snapshot.create(course)
+                print("Снимок создан")
+            case ["snapshot", "restore"]:
+                try:
+                    course = snapshot.restore()
+                    report_service = ReportService(course)
+                    print("Снимок восстановлен")
+                except ValueError as e:
+                    print(e)
             case ["lab", "add", lab_id, name, max_score, deadline_date, tags, *args]:
                 if len(args) > 1:
                     print(
@@ -383,6 +405,10 @@ def main(course: Course, report_service: ReportService):
                 print("Формат команды: top Количество")
             case ["help", *_]:
                 print("Формат команды: help")
+            case ["save", *_]:
+                print("Формат команды: save")
+            case ["snapshot", *_]:
+                print("Формат команды: snapshot create | snapshot restore")
             case ["submission"]:
                 print("Укажите действие для команды")
             case ["student"] | ["lab"]:
