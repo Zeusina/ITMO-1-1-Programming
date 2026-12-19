@@ -207,6 +207,11 @@ class Course:
         self.__students: dict[str, Student] = {}
         self.__labs: dict[str, Lab] = {}
 
+    def replace_state(self, course: "Course"):
+        """Заменяет состояние курса состоянием другого курса."""
+        self.__students = course.__students
+        self.__labs = course.__labs
+
     def __iter__(self):
         """Возвращает итератор студентов."""
         return iter(self.__students.values())
@@ -335,8 +340,13 @@ class Course:
         student = self.get_student(submission.student_id)
         lab = self.get_lab(submission.lab_id)
         if submission.score > lab.max_score:
-            raise ValueError("Количество баллов должно быть не более максимального балла лабораторной")
-        if any(item.attempt == submission.attempt for item in student.get_submissions(lab.id)):
+            raise ValueError(
+                "Количество баллов должно быть не более максимального балла лабораторной"
+            )
+        if any(
+            item.attempt == submission.attempt
+            for item in student.get_submissions(lab.id)
+        ):
             raise ValueError("Попытка с таким номером уже существует")
         student.add_submission(submission)
 

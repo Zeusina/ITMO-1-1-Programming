@@ -57,7 +57,6 @@ class ReportService:
             report["average_score"] = 0
 
         return report
-        
 
     def lab_report(self, lab_id: str) -> dict:
         """Статистика по конкретной лабораторной работе."""
