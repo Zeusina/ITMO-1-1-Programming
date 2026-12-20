@@ -18,7 +18,7 @@ class ReportService:
 
         report["name"] = student.name
         report["group"] = student.group
-        report["attempt_count"] = len(student.submissions)
+        report["attempt_count"] = len(student)
         report["average_score"] = student.average_score
         report["lab_results"] = {}
         for lab in self.__course.list_labs():
@@ -41,17 +41,16 @@ class ReportService:
     def group_report(self) -> dict:
         """Общая статистика по студентам курса."""
         report = {}
-        students = self.__course.list_students()
         accepted_submissions = [
             submission
             for submission in self.__course.list_submissions()
             if submission.status == SubmissionStatus.ACCEPTED
         ]
         group_counts = {}
-        for student in students:
+        for student in self.__course:
             group_counts[student.group] = group_counts.get(student.group, 0) + 1
 
-        report["student_count"] = len(students)
+        report["student_count"] = len(self.__course)
         report["group_counts"] = group_counts
         if accepted_submissions:
             report["average_score"] = sum(
