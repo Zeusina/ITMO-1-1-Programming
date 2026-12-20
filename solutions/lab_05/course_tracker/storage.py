@@ -1,9 +1,12 @@
 import os
 from datetime import date, datetime
 from json import dump, load
+from logging import getLogger
 from pathlib import Path
 
 from .models import Course, Lab, Student, Submission, SubmissionStatus
+
+logger = getLogger(__name__)
 
 
 def course_from_dict(data: dict) -> Course:
@@ -49,8 +52,11 @@ def load_course(path: str) -> Course:
         with path.open("r", encoding="utf-8") as f:
             data = load(f)
     except FileNotFoundError:
+        logger.info("Файл курса %s не найден, создан пустой курс", path)
         return Course()
-    return course_from_dict(data)
+    course = course_from_dict(data)
+    logger.info("Курс загружен из %s", path)
+    return course
 
 
 def course_to_dict(course: Course) -> dict:
@@ -68,18 +74,18 @@ def course_to_dict(course: Course) -> dict:
                 "active": student.active,
             }
         )
-        for submission in student.submissions:
-            save["submissions"].append(
-                {
-                    "student_id": submission.student_id,
-                    "lab_id": submission.lab_id,
-                    "attempt": submission.attempt,
-                    "score": submission.score,
-                    "date": submission.date.isoformat(),
-                    "comment": submission.comment,
-                    "status": submission.status.name.lower(),
-                }
-            )
+    for submission in course.list_submissions():
+        save["submissions"].append(
+            {
+                "student_id": submission.student_id,
+                "lab_id": submission.lab_id,
+                "attempt": submission.attempt,
+                "score": submission.score,
+                "date": submission.date.isoformat(),
+                "comment": submission.comment,
+                "status": submission.status.name.lower(),
+            }
+        )
     save["labs"] = []
     for lab in course.list_labs():
         save["labs"].append(
@@ -106,6 +112,8 @@ def save_course(course: Course, path: str):
         with tmp_path.open("w", encoding="utf-8") as f:
             dump(save, f, ensure_ascii=False, indent=4)
         os.replace(tmp_path, path)
+        logger.info("Курс сохранен в %s", path)
     except (OSError, TypeError):
+        logger.exception("Не удалось сохранить курс в %s", path)
         tmp_path.unlink(missing_ok=True)
         raise

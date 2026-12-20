@@ -1,11 +1,14 @@
 """Обработчики команд консольного интерфейса."""
 
 import csv
+import logging
 from datetime import date
 
 from .context_managers import UndoManager
+from .decorator import LoggerManager
 from .exceptions import DuplicateLabError, DuplicateStudentError, NotAllowedError
 from .import_export import export_csv, export_json, import_students, import_submissions
+from .memory import MemoryProfiler
 from .models import Course, Lab, SortBy, Student, SubmissionStatus
 from .services import ReportService
 from .snapshots import Snapshot
@@ -16,6 +19,8 @@ HELP = """Команды:
   save - сохранить данные
   snapshot create | restore - создать или восстановить снимок
   undo - отменить последнее изменение
+  memory - показать данные о памяти
+  memory profile - сравнить память списка и генератора отчетов
   exit - сохранить данные и завершить работу
 
 Студенты:
@@ -40,7 +45,7 @@ HELP = """Команды:
   report group
   report lab ID_работы
   report missing
-  top Количество
+  top Количество - включая студентов с одинаковым результатом на границе
 
 Импорт и экспорт:
   import students|submissions Путь
@@ -52,6 +57,8 @@ HELP = """Команды:
   submit s001 lab_01 87.5 "Первая попытка"
   report student s001"""
 
+logger = LoggerManager("cmd-handler")
+log = logging.getLogger(__name__)
 
 class CommandHandlers:
     """Выполняет команды и выводит результаты."""
@@ -61,17 +68,47 @@ class CommandHandlers:
         self.reports = report_service
         self.snapshot = Snapshot()
         self.undo = UndoManager(course)
+        self.memory = MemoryProfiler(course, report_service)
 
+    @logger.logger
+    def memory_command(self, args):
+        """Выводит количество объектов и данные о потреблении памяти."""
+        if args == ["profile"]:
+            profile = self.memory.profile_reports()
+            print("Профиль отчетов студентов:")
+            print(
+                f"Список: {profile['list_count']} отчетов, пик +{profile['list_peak_size']} байт"
+            )
+            print(
+                f"Генератор: {profile['generator_count']} отчетов, пик +{profile['generator_peak_size']} байт"
+            )
+            return
+        if args:
+            print("Формат команды: memory [profile]")
+            return
+        report = self.memory.get_current_memory()
+        print(f"Студентов: {report['student_count']}")
+        print(f"Лабораторных работ: {report['lab_count']}")
+        print(f"Попыток: {report['attempt_count']}")
+        print(f"Размер словаря студентов: {report['student_dict_size']} байт")
+        print(f"Размер словаря работ: {report['lab_dict_size']} байт")
+        print(f"Общий размер списков попыток: {report['submission_lists_size']} байт")
+        print(f"Текущая память: {report['current_memory_size']} байт")
+        print(f"Пиковая память: {report['peak_memory_size']} байт")
+
+    @logger.logger
     def save(self, exit_after=False):
         """Сохраняет курс; возвращает признак успешного завершения."""
         try:
             save_course(self.course, "data/course.json")
         except (OSError, TypeError, ValueError) as e:
+            log.error("Не удалось сохранить данные: %s", e)
             print(f"Не удалось сохранить данные: {e}")
             return False
         print("exit" if exit_after else "Данные сохранены")
         return exit_after
 
+    @logger.logger
     def snapshot_command(self, args):
         match args:
             case ["create"]:
@@ -84,17 +121,21 @@ class CommandHandlers:
                         self.course.replace_state(restored)
                     print("Снимок восстановлен")
                 except ValueError as e:
+                    log.warning("Не удалось восстановить снимок: %s", e)
                     print(e)
             case _:
                 print("Формат команды: snapshot create | snapshot restore")
 
+    @logger.logger
     def undo_command(self):
         try:
             self.undo.undo()
             print("Последнее изменение отменено")
         except ValueError as e:
+            log.warning("Не удалось отменить изменение: %s", e)
             print(e)
 
+    @logger.logger
     def import_command(self, args):
         match args:
             case [("students" | "submissions") as kind, path]:
@@ -110,10 +151,12 @@ class CommandHandlers:
                     for error in result["errors"]:
                         print(f"Строка {error['line']}: {error['reason']}")
                 except (OSError, ValueError, csv.Error) as e:
+                    log.error("Не удалось импортировать данные: %s", e)
                     print(f"Не удалось импортировать данные: {e}")
             case _:
                 print("Формат команды: import students|submissions Путь")
 
+    @logger.logger
     def export_command(self, args):
         match args:
             case [("csv" | "json") as kind, path]:
@@ -122,6 +165,7 @@ class CommandHandlers:
                     exporter(self.course, path)
                     print("Данные экспортированы")
                 except (OSError, TypeError, ValueError, csv.Error) as e:
+                    log.error("Не удалось экспортировать данные: %s", e)
                     print(f"Не удалось экспортировать данные: {e}")
             case ["csv", *_]:
                 print("Формат команды: export csv Путь")
@@ -130,6 +174,7 @@ class CommandHandlers:
             case _:
                 print("Неизвестная команда")
 
+    @logger.logger
     def lab_command(self, args):
         match args:
             case ["add", lab_id, name, max_score, deadline_date, tags, *extra] if (
@@ -198,6 +243,7 @@ class CommandHandlers:
             case _:
                 print("Неизвестная команда")
 
+    @logger.logger
     def student_command(self, args):
         match args:
             case ["add", student_id, name, group]:
@@ -263,6 +309,7 @@ class CommandHandlers:
             case _:
                 print("Неизвестная команда")
 
+    @logger.logger
     def submit_command(self, args):
         match args:
             case [student_id, lab_id, score, *extra] if len(extra) <= 1:
@@ -284,6 +331,7 @@ class CommandHandlers:
                     'Формат команды: submit ID_студента ID_работы Балл "Комментарий(опционально)"'
                 )
 
+    @logger.logger
     def submission_command(self, args):
         match args:
             case [
@@ -306,7 +354,11 @@ class CommandHandlers:
                 try:
                     with self.undo:
                         self.course.set_submission_status(
-                            student_id, lab_id, number, status, extra[0] if extra else ""
+                            student_id,
+                            lab_id,
+                            number,
+                            status,
+                            extra[0] if extra else "",
                         )
                     print(
                         "Попытка принята" if action == "accept" else "Попытка отклонена"
@@ -322,6 +374,7 @@ class CommandHandlers:
             case _:
                 print("Неизвестная команда")
 
+    @logger.logger
     def history_command(self, args):
         match args:
             case [student_id]:
@@ -336,6 +389,7 @@ class CommandHandlers:
             case _:
                 print("Формат команды: history ID_студента")
 
+    @logger.logger
     def report_command(self, args):
         match args:
             case ["student", student_id]:
@@ -403,6 +457,7 @@ class CommandHandlers:
             case _:
                 print("Неизвестная команда")
 
+    @logger.logger
     def top_command(self, args):
         match args:
             case [number]:

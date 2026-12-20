@@ -1,9 +1,9 @@
 from csv import DictReader
 from datetime import date, datetime
 from io import StringIO
+from sys import getsizeof
 
 import pytest
-
 from course_tracker.context_managers import UndoManager
 from course_tracker.exceptions import DuplicateLabError, DuplicateStudentError
 from course_tracker.import_export import (
@@ -13,6 +13,7 @@ from course_tracker.import_export import (
     import_submission_rows,
     write_to_csv,
 )
+from course_tracker.memory import MemoryProfiler
 from course_tracker.models import Course, Lab, SortBy, Student, SubmissionStatus
 from course_tracker.services import ReportService
 from course_tracker.snapshots import Snapshot
@@ -69,6 +70,29 @@ def test_multiple_accepted_attempts_best_and_average():
     assert second.attempt == 2
     assert course.best_score("s001", "lab_01") == 80
     assert course.average_score("s001") == pytest.approx(70)
+
+
+def test_course_get_submissions_returns_all_attempts():
+    course = Course()
+    assert course.list_submissions() == ()
+
+    course.add_student(Student("s002", "Борис", "P3121"))
+    course.add_student(Student("s001", "Анна", "P3120"))
+    course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
+    boris_attempt = course.submit("lab_01", "s002", 50)
+    anna_attempt = course.submit("lab_01", "s001", 80)
+    course.set_submission_status("s001", "lab_01", 1, SubmissionStatus.ACCEPTED)
+    course.set_student_active("s002", False)
+
+    submissions = course.list_submissions()
+
+    assert submissions == (anna_attempt, boris_attempt)
+    assert submissions[0].status == SubmissionStatus.ACCEPTED
+    assert submissions[1].status == SubmissionStatus.SUBMITTED
+    course.set_student_active("s002", True)
+    course.submit("lab_01", "s002", 60)
+    assert len(submissions) == 2
+    assert len(course.list_submissions()) == 3
 
 
 def test_missing_labs_requires_accepted_attempt():
@@ -252,12 +276,24 @@ def test_top_students_uses_accepted_scores_and_limits_results():
     assert vera.average_score == 0
 
 
-def test_top_students_limits_ties():
+def test_top_students_includes_ties():
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_student(Student("s002", "Борис", "P3120"))
 
-    assert len(course.top_students(1)) == 1
+    assert len(course.top_students(1)) == 2
+
+
+def test_top_students_includes_only_ties_at_cutoff():
+    course = Course()
+    for student_id in ("s001", "s002", "s003", "s004"):
+        course.add_student(Student(student_id, student_id, "P3120"))
+    course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
+    for student_id, score in (("s001", 100), ("s002", 70), ("s003", 70), ("s004", 20)):
+        course.submit("lab_01", student_id, score)
+        course.set_submission_status(student_id, "lab_01", 1, SubmissionStatus.ACCEPTED)
+
+    assert [student.id for student in course.top_students(2)] == ["s001", "s002", "s003"]
 
 
 def test_top_students_rejects_non_positive_limit():
@@ -303,8 +339,11 @@ def test_group_report_for_empty_course():
 
 def test_list_students_sorting():
     course = Course()
+    assert course.list_students() == ()
     course.add_student(Student("s002", "Анна", "P3121"))
     course.add_student(Student("s001", "Борис", "P3120"))
+
+    assert isinstance(course.list_students(), tuple)
 
     assert [student.id for student in course.list_students(SortBy.NAME)] == [
         "s002",
@@ -318,6 +357,68 @@ def test_list_students_sorting():
         "s001",
         "s002",
     ]
+
+
+def test_memory_profiler_measures_internal_collections():
+    course = Course()
+    anna = Student("s001", "Анна", "P3120")
+    boris = Student("s002", "Борис", "P3120")
+    course.add_student(anna)
+    course.add_student(boris)
+    course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
+    course.submit("lab_01", "s001", 80)
+
+    report = MemoryProfiler(course, ReportService(course)).get_current_memory()
+
+    assert report["student_count"] == 2
+    assert report["lab_count"] == 1
+    assert report["attempt_count"] == 1
+    assert report["student_dict_size"] == getsizeof(course._Course__students)
+    assert report["lab_dict_size"] == getsizeof(course._Course__labs)
+    assert report["submission_lists_size"] == (
+        getsizeof(anna._Student__submissions) + getsizeof(boris._Student__submissions)
+    )
+
+
+def test_memory_profiler_for_empty_course():
+    course = Course()
+    report = MemoryProfiler(course, ReportService(course)).get_current_memory()
+
+    assert report["student_count"] == 0
+    assert report["lab_count"] == 0
+    assert report["attempt_count"] == 0
+    assert report["submission_lists_size"] == 0
+
+
+def test_memory_profile_counts_reports_for_list_and_generator():
+    course = Course()
+    course.add_student(Student("s001", "Анна", "P3120"))
+    course.add_student(Student("s002", "Борис", "P3121"))
+    reports = ReportService(course)
+
+    first = reports.iter_student_reports()
+    second = reports.iter_student_reports()
+    assert next(first)["name"] == "Анна"
+    assert next(second)["name"] == "Анна"
+    assert len(list(first)) == 1
+    assert len(list(second)) == 1
+
+    profile = MemoryProfiler(course, reports).profile_reports()
+
+    assert profile["list_count"] == 2
+    assert profile["generator_count"] == 2
+    assert profile["list_peak_size"] >= 0
+    assert profile["generator_peak_size"] >= 0
+
+
+def test_memory_profile_for_empty_course():
+    course = Course()
+    profile = MemoryProfiler(course, ReportService(course)).profile_reports()
+
+    assert profile["list_count"] == 0
+    assert profile["generator_count"] == 0
+    assert profile["list_peak_size"] >= 0
+    assert profile["generator_peak_size"] >= 0
 
 
 def test_restore_course_from_dict():

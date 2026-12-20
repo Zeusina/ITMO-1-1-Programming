@@ -2,10 +2,13 @@
 
 import readline  # noqa: F401
 import shlex
+from logging import getLogger
 
 from .handlers import HELP, CommandHandlers
 from .models import Course
 from .services import ReportService
+
+logger = getLogger(__name__)
 
 
 def main(course: Course, report_service: ReportService):
@@ -16,6 +19,7 @@ def main(course: Course, report_service: ReportService):
         try:
             command = shlex.split(inp)
         except ValueError:
+            logger.warning("Команда не разобрана: проверьте кавычки")
             print("Ошибка в команде. Проверьте кавычки")
             continue
 
@@ -49,6 +53,8 @@ def main(course: Course, report_service: ReportService):
                 handlers.report_command(args)
             case ["top", *args]:
                 handlers.top_command(args)
+            case ["memory", *args]:
+                handlers.memory_command(args)
             case ["help", *_]:
                 print("Формат команды: help")
             case ["save", *_]:

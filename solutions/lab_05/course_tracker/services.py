@@ -1,6 +1,6 @@
 """Формирование отчетов по курсу."""
 
-from .models import Course, Student, SubmissionStatus
+from .models import Course, SubmissionStatus
 
 
 class ReportService:
@@ -33,19 +33,23 @@ class ReportService:
 
         return report
 
+    def iter_student_reports(self):
+        """Последовательно формирует отчеты студентов курса."""
+        for student in self.__course:
+            yield self.student_report(student.id)
+
     def group_report(self) -> dict:
         """Общая статистика по студентам курса."""
         report = {}
         students = self.__course.list_students()
-        accepted_submissions = []
+        accepted_submissions = [
+            submission
+            for submission in self.__course.list_submissions()
+            if submission.status == SubmissionStatus.ACCEPTED
+        ]
         group_counts = {}
         for student in students:
             group_counts[student.group] = group_counts.get(student.group, 0) + 1
-            accepted_submissions.extend(
-                submission
-                for submission in student.submissions
-                if submission.status == SubmissionStatus.ACCEPTED
-            )
 
         report["student_count"] = len(students)
         report["group_counts"] = group_counts
@@ -64,12 +68,12 @@ class ReportService:
 
         report = {}
         report["name"] = lab.name
-        accepted_submissions = []
-        for student in self.__course.list_students():
-            student: Student
-            accepted_submissions.extend(
-                submission for submission in student.get_accepted_submissions(lab_id)
-            )
+        accepted_submissions = [
+            submission
+            for submission in self.__course.list_submissions()
+            if submission.lab_id == lab.id
+            and submission.status == SubmissionStatus.ACCEPTED
+        ]
 
         accepted_submissions_score = [
             submission.score for submission in accepted_submissions

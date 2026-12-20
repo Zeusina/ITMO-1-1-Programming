@@ -4,8 +4,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import Enum
+from logging import getLogger
+from sys import getsizeof
 
 from .exceptions import DuplicateLabError, DuplicateStudentError, NotAllowedError
+
+logger = getLogger(__name__)
 
 
 def normalize_id(value: str) -> str:
@@ -84,6 +88,10 @@ class Student:
     def add_submission(self, submission: Submission):
         """Добавляет попытку в историю студента."""
         self.__submissions.append(submission)
+
+    def trace_submissions_size(self) -> int:
+        """Возвращает размер внутреннего списка попыток без вложенных объектов."""
+        return getsizeof(self.__submissions)
 
     def get_submissions(self, lab_id: str):
         """Возвращает попытки по лабораторной работе."""
@@ -220,6 +228,24 @@ class Course:
         """Возвращает число студентов."""
         return len(self.__students.values())
 
+    def trace_object_counts(self) -> dict[str, int]:
+        """Возвращает число студентов, работ и попыток"""
+        return {
+            "student_count": len(self.__students),
+            "lab_count": len(self.__labs),
+            "attempt_count": sum(len(student) for student in self.__students.values()),
+        }
+
+    def trace_collection_sizes(self) -> dict[str, int]:
+        """Возвращает размеры внешних коллекций курса в байтах."""
+        return {
+            "student_dict_size": getsizeof(self.__students),
+            "lab_dict_size": getsizeof(self.__labs),
+            "submission_lists_size": sum(
+                student.trace_submissions_size() for student in self.__students.values()
+            ),
+        }
+
     def __contains__(self, item: Student):
         """Проверяет регистрацию студента по его идентификатору."""
         return item.id in self.__students
@@ -231,6 +257,7 @@ class Course:
                 "Студент с таким идентификатором уже существует"
             )
         self.__students[student.id] = student
+        logger.debug("Студент добавлен в курс: %s", student.id)
 
     def get_student(self, student_id: str):
         """Возвращает студента курса по идентификатору."""
@@ -245,22 +272,31 @@ class Course:
         student = self.get_student(student_id)
 
         student.active = active
+        logger.debug("Активность студента %s: %s", student.id, active)
 
-    def list_students(self, sort_by: SortBy = SortBy.ID) -> list[Student]:
-        """Возвращает студентов с выбранной сортировкой."""
+    def list_students(self, sort_by: SortBy = SortBy.ID) -> tuple[Student, ...]:
+        """Возвращает кортеж студентов с выбранной сортировкой."""
         match sort_by:
             case SortBy.NAME:
-                return sorted(self.__students.values(), key=lambda x: x.name)
+                return tuple(sorted(self.__students.values(), key=lambda x: x.name))
             case SortBy.GROUP:
-                return sorted(self.__students.values(), key=lambda x: x.group)
+                return tuple(sorted(self.__students.values(), key=lambda x: x.group))
             case SortBy.ID:
-                return sorted(self.__students.values(), key=lambda x: x.id)
+                return tuple(sorted(self.__students.values(), key=lambda x: x.id))
             case _:
                 raise NotImplementedError("Этот метод сортировки еще не реализован.")
 
     def list_labs(self):
         """Возвращает работы, отсортированные по идентификатору."""
         return tuple(sorted(self.__labs.values(), key=lambda x: x.id))
+
+    def list_submissions(self) -> tuple[Submission, ...]:
+        """Возвращает все попытки курса в порядке студентов по ID."""
+        return tuple(
+            submission
+            for student in self.list_students()
+            for submission in student
+        )
 
     def search_students(self, query: str) -> list[Student]:
         """Ищет студентов по имени без учета регистра."""
@@ -279,6 +315,7 @@ class Course:
             raise DuplicateLabError("Лабораторная с таким id уже существует")
 
         self.__labs[lab.id] = lab
+        logger.debug("Работа добавлена в курс: %s", lab.id)
 
     def get_lab(self, lab_id: str):
         """Возвращает работу по идентификатору."""
@@ -332,6 +369,7 @@ class Course:
         submission = Submission(student_id, lab_id, attempt, score, comment)
 
         self.__students[student_id].add_submission(submission)
+        logger.debug("Добавлена попытка %s по работе %s студента %s", attempt, lab_id, student_id)
 
         return submission
 
@@ -386,6 +424,7 @@ class Course:
         submission.status = status
         if comment:
             submission.comment = comment
+        logger.debug("Статус попытки %s по работе %s студента %s: %s", attempt, lab_id, student_id, status.name.lower())
 
     def student_history(self, student_id: str) -> Iterator[Submission]:
         """Перебирает попытки студента."""
@@ -416,10 +455,14 @@ class Course:
         return labs
 
     def top_students(self, limit: int = 3):
-        """Возвращает ограниченный список лучших студентов."""
+        """Возвращает лучших студентов, включая разделивших последнее место."""
         if limit <= 0:
             raise ValueError("Лимит должен быть положительным числом")
 
-        return sorted(
+        students = sorted(
             self.__students.values(), key=lambda x: x.average_score, reverse=True
-        )[: min(len(self.__students), limit)]
+        )
+        if len(students) <= limit:
+            return students
+        cutoff = students[limit - 1].average_score # Находим балл последнего в списке
+        return [student for student in students if student.average_score >= cutoff] # Добавляем в список всех с этим баллом

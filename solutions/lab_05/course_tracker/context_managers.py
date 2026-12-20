@@ -1,7 +1,11 @@
 """Контекстный менеджер для отмены изменений курса."""
 
+from logging import getLogger
+
 from .models import Course
 from .storage import course_from_dict, course_to_dict
+
+logger = getLogger(__name__)
 
 
 class UndoManager:
@@ -25,14 +29,17 @@ class UndoManager:
         try:
             if exc_type is not None:
                 self.__course.replace_state(course_from_dict(self.__previous))
+                logger.warning("Изменение курса отменено из-за ошибки: %s", exc)
             else:
                 try:
                     changed = course_to_dict(self.__course) != self.__previous
                 except Exception:
                     self.__course.replace_state(course_from_dict(self.__previous))
+                    logger.exception("Не удалось проверить изменение курса; состояние восстановлено")
                     raise
                 if changed:
                     self.__hist.append(self.__previous)
+                    logger.debug("Изменение курса сохранено в истории отмены")
         finally:
             self.__previous = None
         return False
@@ -46,3 +53,4 @@ class UndoManager:
         previous = course_from_dict(self.__hist[-1])
         self.__course.replace_state(previous)
         self.__hist.pop()
+        logger.info("Последнее изменение курса отменено")

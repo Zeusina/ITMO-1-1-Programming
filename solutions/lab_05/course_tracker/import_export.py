@@ -2,11 +2,14 @@ import csv
 import json
 import math
 from datetime import date, datetime
+from logging import getLogger
 from pathlib import Path
 
 from .exceptions import DuplicateStudentError
 from .models import Course, Student, Submission, SubmissionStatus
 from .storage import course_to_dict, save_course
+
+logger = getLogger(__name__)
 
 STUDENT_FIELDS = ("id", "name", "group", "active", "registration_date")
 REQUIRED_STUDENT_FIELDS = {"id", "name", "group"}
@@ -52,6 +55,7 @@ def write_to_csv(inp: list[dict], path: str, fieldnames=None):
 
         writer.writeheader()
         writer.writerows(inp)
+    logger.info("CSV экспортирован в %s: записей %s", path, len(inp))
 
 
 def export_students(course: Course, path: str):
@@ -99,6 +103,8 @@ def import_student_rows(course: Course, reader: csv.DictReader) -> dict:
         except (ValueError, DuplicateStudentError) as e:
             result["rejected"] += 1
             result["errors"].append({"line": reader.line_num, "reason": str(e)})
+            logger.warning("Отклонена строка %s импорта студентов: %s", reader.line_num, e)
+    logger.info("Импорт студентов: принято %s, отклонено %s", result["accepted"], result["rejected"])
     return result
 
 
@@ -142,6 +148,8 @@ def import_submission_rows(course: Course, reader: csv.DictReader) -> dict:
         except ValueError as e:
             result["rejected"] += 1
             result["errors"].append({"line": reader.line_num, "reason": str(e)})
+            logger.warning("Отклонена строка %s импорта попыток: %s", reader.line_num, e)
+    logger.info("Импорт попыток: принято %s, отклонено %s", result["accepted"], result["rejected"])
     return result
 
 
