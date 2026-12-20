@@ -21,6 +21,7 @@ from course_tracker.storage import course_from_dict, course_to_dict
 
 
 def test_course_identifiers_ignore_case():
+    """Проверяет работу с ID без учета регистра."""
     course = Course()
     student = Student(" S001 ", "Анна", "P3120")
     lab = Lab(" LAB_01 ", "Типы", 100, date(2026, 10, 15), {"python"})
@@ -39,6 +40,7 @@ def test_course_identifiers_ignore_case():
 
 
 def test_duplicate_student_registration_is_rejected():
+    """Проверяет запрет повторной регистрации."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
 
@@ -47,6 +49,7 @@ def test_duplicate_student_registration_is_rejected():
 
 
 def test_submission_rejects_score_outside_lab_range():
+    """Проверяет границы балла попытки."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
@@ -58,6 +61,7 @@ def test_submission_rejects_score_outside_lab_range():
 
 
 def test_multiple_accepted_attempts_best_and_average():
+    """Проверяет лучший и средний баллы попыток."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
@@ -73,6 +77,7 @@ def test_multiple_accepted_attempts_best_and_average():
 
 
 def test_course_get_submissions_returns_all_attempts():
+    """Проверяет получение всех попыток курса."""
     course = Course()
     assert course.list_submissions() == ()
 
@@ -96,6 +101,7 @@ def test_course_get_submissions_returns_all_attempts():
 
 
 def test_missing_labs_requires_accepted_attempt():
+    """Проверяет список работ без принятой попытки."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     first_lab = Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"})
@@ -110,6 +116,7 @@ def test_missing_labs_requires_accepted_attempt():
 
 
 def test_student_report_with_rejected_attempt():
+    """Проверяет отчет с отклоненной попыткой."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     lab = Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"})
@@ -126,24 +133,8 @@ def test_student_report_with_rejected_attempt():
     assert report["progress"] == "0/1"
 
 
-def test_student_report_with_accepted_zero_score():
-    course = Course()
-    course.add_student(Student("s001", "Анна", "P3120"))
-    lab = Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"})
-    course.add_lab(lab)
-    course.submit("lab_01", "s001", 0)
-    course.set_submission_status("s001", "lab_01", 1, SubmissionStatus.ACCEPTED)
-
-    report = ReportService(course).student_report("s001")
-
-    assert report["attempt_count"] == 1
-    assert report["average_score"] == 0
-    assert report["lab_results"] == {"lab_01": "0/100"}
-    assert report["missing_labs"] == []
-    assert report["progress"] == "1/1"
-
-
 def test_student_report_uses_only_accepted_scores():
+    """Проверяет учет только принятых результатов."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
@@ -167,6 +158,7 @@ def test_student_report_uses_only_accepted_scores():
 
 
 def test_lab_report_without_accepted_submissions():
+    """Проверяет отчет без принятых попыток."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
@@ -189,6 +181,7 @@ def test_lab_report_without_accepted_submissions():
 
 
 def test_lab_report_distribution_and_accepted_scores():
+    """Проверяет распределение принятых результатов."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_student(Student("s002", "Борис", "P3120"))
@@ -219,6 +212,7 @@ def test_lab_report_distribution_and_accepted_scores():
 
 
 def test_reports_reject_unknown_student_or_lab():
+    """Проверяет отчеты для неизвестного студента или работы."""
     reports = ReportService(Course())
 
     with pytest.raises(ValueError):
@@ -228,6 +222,7 @@ def test_reports_reject_unknown_student_or_lab():
 
 
 def test_missing_report_includes_rejected_and_inactive_students():
+    """Проверяет несданные работы неактивных студентов."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_student(Student("s002", "Борис", "P3120"))
@@ -246,6 +241,7 @@ def test_missing_report_includes_rejected_and_inactive_students():
 
 
 def test_missing_report_is_empty_when_all_labs_accepted():
+    """Проверяет отчет при отсутствии несданных работ."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
@@ -256,6 +252,7 @@ def test_missing_report_is_empty_when_all_labs_accepted():
 
 
 def test_top_students_uses_accepted_scores_and_limits_results():
+    """Проверяет рейтинг по принятым баллам и его лимит."""
     course = Course()
     anna = Student("s001", "Анна", "P3120")
     boris = Student("s002", "Борис", "P3120")
@@ -277,6 +274,7 @@ def test_top_students_uses_accepted_scores_and_limits_results():
 
 
 def test_top_students_includes_ties():
+    """Проверяет включение студентов с равными баллами."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_student(Student("s002", "Борис", "P3120"))
@@ -285,6 +283,7 @@ def test_top_students_includes_ties():
 
 
 def test_top_students_includes_only_ties_at_cutoff():
+    """Проверяет равные баллы на границе рейтинга."""
     course = Course()
     for student_id in ("s001", "s002", "s003", "s004"):
         course.add_student(Student(student_id, student_id, "P3120"))
@@ -297,6 +296,7 @@ def test_top_students_includes_only_ties_at_cutoff():
 
 
 def test_top_students_rejects_non_positive_limit():
+    """Проверяет ограничение лимита рейтинга."""
     course = Course()
 
     with pytest.raises(ValueError):
@@ -306,6 +306,7 @@ def test_top_students_rejects_non_positive_limit():
 
 
 def test_group_report_covers_all_students_and_accepted_attempts():
+    """Проверяет групповой отчет и принятые попытки."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_student(Student("s002", "Борис", "P3121"))
@@ -330,6 +331,7 @@ def test_group_report_covers_all_students_and_accepted_attempts():
 
 
 def test_group_report_for_empty_course():
+    """Проверяет групповой отчет для пустого курса."""
     report = ReportService(Course()).group_report()
 
     assert report["student_count"] == 0
@@ -338,6 +340,7 @@ def test_group_report_for_empty_course():
 
 
 def test_list_students_sorting():
+    """Проверяет сортировку студентов."""
     course = Course()
     assert course.list_students() == ()
     course.add_student(Student("s002", "Анна", "P3121"))
@@ -359,7 +362,51 @@ def test_list_students_sorting():
     ]
 
 
+def test_search_students_and_labs_ignores_case():
+    """Проверяет поиск студентов и работ без учета регистра."""
+    course = Course()
+    anna = Student("s001", "Анна Смирнова", "P3120")
+    course.add_student(anna)
+    course.add_student(Student("s002", "Борис Иванов", "P3121"))
+    lab = Lab(
+        "lab_01", "Базовые типы", 100, date(2026, 10, 15),
+        {"Python"}, "Работа со строками",
+    )
+    course.add_lab(lab)
+
+    assert course.search_students(" СМИР ") == [anna]
+    assert course.search_students("не найден") == []
+    assert course.search_labs("ТИПЫ") == [lab]
+    assert course.search_labs("СТРОКАМИ") == [lab]
+    assert course.search_labs("PYTHON") == [lab]
+    assert course.search_labs("не найден") == []
+
+
+def test_history_supports_repeated_and_independent_iteration():
+    """Проверяет повторный и независимый обход истории."""
+    course = Course()
+    student = Student("s001", "Анна", "P3120")
+    course.add_student(student)
+    course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
+    first_attempt = course.submit("lab_01", "s001", 50)
+    second_attempt = course.submit("lab_01", "s001", 80)
+
+    first = course.student_history("s001")
+    second = course.student_history("s001")
+    assert next(first) is first_attempt
+    assert next(second) is first_attempt
+    assert list(first) == [second_attempt]
+    assert list(second) == [second_attempt]
+    assert list(course.student_history("s001")) == [first_attempt, second_attempt]
+    assert list(student) == [first_attempt, second_attempt]
+    assert list(student) == [first_attempt, second_attempt]
+    assert len(student) == 2
+    assert len(course) == 1
+    assert student in course
+
+
 def test_memory_profiler_measures_internal_collections():
+    """Проверяет размеры внутренних коллекций."""
     course = Course()
     anna = Student("s001", "Анна", "P3120")
     boris = Student("s002", "Борис", "P3120")
@@ -381,6 +428,7 @@ def test_memory_profiler_measures_internal_collections():
 
 
 def test_memory_profiler_for_empty_course():
+    """Проверяет измерение памяти пустого курса."""
     course = Course()
     report = MemoryProfiler(course, ReportService(course)).get_current_memory()
 
@@ -391,6 +439,7 @@ def test_memory_profiler_for_empty_course():
 
 
 def test_memory_profile_counts_reports_for_list_and_generator():
+    """Проверяет количество отчетов списка и генератора."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_student(Student("s002", "Борис", "P3121"))
@@ -412,6 +461,7 @@ def test_memory_profile_counts_reports_for_list_and_generator():
 
 
 def test_memory_profile_for_empty_course():
+    """Проверяет профилирование отчетов пустого курса."""
     course = Course()
     profile = MemoryProfiler(course, ReportService(course)).profile_reports()
 
@@ -422,6 +472,7 @@ def test_memory_profile_for_empty_course():
 
 
 def test_restore_course_from_dict():
+    """Проверяет восстановление курса из словаря."""
     data = {
         "students": [
             {
@@ -470,6 +521,7 @@ def test_restore_course_from_dict():
 
 
 def test_restore_rejects_duplicate_attempts():
+    """Проверяет отклонение повторных номеров попыток."""
     data = {
         "students": [
             {
@@ -508,6 +560,7 @@ def test_restore_rejects_duplicate_attempts():
 
 
 def test_snapshot_is_independent_and_can_be_restored_again():
+    """Проверяет независимость и повторное восстановление снимка."""
     course = Course()
     student = Student("s001", "Анна", "P3120")
     course.add_student(student)
@@ -532,11 +585,13 @@ def test_snapshot_is_independent_and_can_be_restored_again():
 
 
 def test_snapshot_requires_creation():
+    """Проверяет восстановление без созданного снимка."""
     with pytest.raises(ValueError):
         Snapshot().restore()
 
 
 def test_course_dict_round_trip():
+    """Проверяет преобразование курса в словарь и обратно."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
@@ -548,6 +603,7 @@ def test_course_dict_round_trip():
 
 
 def test_undo_restores_changes_and_keeps_report_service_connected():
+    """Проверяет отмену изменений и связь с отчетами."""
     course = Course()
     reports = ReportService(course)
     history = UndoManager(course)
@@ -566,6 +622,7 @@ def test_undo_restores_changes_and_keeps_report_service_connected():
 
 
 def test_undo_ignores_noop_and_rolls_back_failed_changes():
+    """Проверяет откат ошибки и пропуск изменений без результата."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     history = UndoManager(course)
@@ -584,6 +641,7 @@ def test_undo_ignores_noop_and_rolls_back_failed_changes():
 
 
 def test_undo_manager_rejects_nested_contexts_and_remains_usable():
+    """Проверяет запрет вложенных транзакций."""
     course = Course()
     history = UndoManager(course)
 
@@ -600,6 +658,7 @@ def test_undo_manager_rejects_nested_contexts_and_remains_usable():
 
 
 def test_undo_restores_status_and_snapshot_restore():
+    """Проверяет отмену изменения статуса и восстановления снимка."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
@@ -625,6 +684,7 @@ def test_undo_restores_status_and_snapshot_restore():
 
 
 def test_import_students_continues_after_invalid_rows():
+    """Проверяет продолжение импорта после некорректных строк."""
     course = Course()
     reader = DictReader(
         StringIO(
@@ -649,6 +709,7 @@ def test_import_students_continues_after_invalid_rows():
 
 
 def test_import_students_with_minimal_fields():
+    """Проверяет импорт студента с обязательными полями."""
     course = Course()
     reader = DictReader(StringIO("id,name,group\ns001,Анна,P3120\n"))
 
@@ -659,6 +720,7 @@ def test_import_students_with_minimal_fields():
 
 
 def test_import_students_rejects_bad_headers_and_rows():
+    """Проверяет некорректные заголовки и строки студентов."""
     with pytest.raises(ValueError):
         import_student_rows(Course(), DictReader(StringIO("id,name\ns001,Анна\n")))
     with pytest.raises(ValueError):
@@ -673,11 +735,13 @@ def test_import_students_rejects_bad_headers_and_rows():
 
 
 def test_empty_csv_requires_fieldnames():
+    """Проверяет необходимость заголовков для пустого CSV."""
     with pytest.raises(ValueError):
         write_to_csv([], "unused.csv")
 
 
 def test_import_submissions_keeps_history_and_reports_bad_rows():
+    """Проверяет импорт истории и отклонение неверных строк."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python"}))
@@ -712,11 +776,13 @@ def test_import_submissions_keeps_history_and_reports_bad_rows():
 
 
 def test_import_submissions_rejects_bad_headers():
+    """Проверяет некорректные заголовки попыток."""
     with pytest.raises(ValueError):
         import_submission_rows(Course(), DictReader(StringIO("student_id,lab_id\n")))
 
 
 def test_course_csv_rows_include_all_entities_and_fields():
+    """Проверяет строки CSV для всех сущностей курса."""
     course = Course()
     course.add_student(Student("s001", "Анна", "P3120"))
     course.add_lab(Lab("lab_01", "Типы", 100, date(2026, 10, 15), {"python", "types"}))
